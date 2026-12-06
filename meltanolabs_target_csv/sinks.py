@@ -46,8 +46,9 @@ class CSVSink(BatchSink):
     @property
     def timestamp_time(self) -> datetime.datetime:  # noqa: D102
         if not self._timestamp_time:
-            self._timestamp_time = datetime.datetime.now(
-                tz=zoneinfo.ZoneInfo(self.config["timestamp_timezone"])
+            self._timestamp_time = datetime.datetime.fromtimestamp(
+                self.sync_started_at / 1000,
+                tz=zoneinfo.ZoneInfo(self.config["timestamp_timezone"]),
             )
 
         return self._timestamp_time
