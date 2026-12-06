@@ -59,7 +59,17 @@ def extend_header(
             reader = csv.DictReader(source, **kwargs)
             writer = csv.DictWriter(destination, fieldnames=keys, **kwargs)
             writer.writeheader()
-            writer.writerows(reader)
+            # The writer accepts fields larger than the CSV reader's default.
+            # Bound the limit by the generated file size and a portable C long.
+            original_limit = csv.field_size_limit()
+            file_limit = min(filepath.stat().st_size, 2**31 - 1)
+            if file_limit > original_limit:
+                csv.field_size_limit(file_limit)
+            try:
+                writer.writerows(reader)
+            finally:
+                if file_limit > original_limit:
+                    csv.field_size_limit(original_limit)
         temporary.replace(filepath)
 
 

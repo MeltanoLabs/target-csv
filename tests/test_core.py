@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 from importlib.resources import files
@@ -53,7 +54,10 @@ TestTargetCSV = get_target_test_class(
 
 
 @pytest.mark.parametrize("batch_size", [1, 100])
-def test_schema_change_preserves_rows_and_aligns_columns(tmp_path, batch_size) -> None:
+@pytest.mark.parametrize("old_value", ["old", ("quoted, text\n" * 11_000)])
+def test_schema_change_preserves_rows_and_aligns_columns(
+    tmp_path, batch_size, old_value
+) -> None:
     """Write one CSV when a stream changes its columns mid-sync."""
     target = TargetCSV(
         config={"output_path": str(tmp_path), "batch_size_rows": batch_size}
@@ -71,7 +75,7 @@ def test_schema_change_preserves_rows_and_aligns_columns(tmp_path, batch_size) -
             },
             "key_properties": ["id"],
         },
-        {"type": "RECORD", "stream": "accounts", "record": {"id": 1, "old": "old"}},
+        {"type": "RECORD", "stream": "accounts", "record": {"id": 1, "old": old_value}},
         {
             "type": "SCHEMA",
             "stream": "accounts",
@@ -87,10 +91,18 @@ def test_schema_change_preserves_rows_and_aligns_columns(tmp_path, batch_size) -
         {"type": "RECORD", "stream": "accounts", "record": {"id": 2, "new": "new"}},
     ]
 
+    limit = csv.field_size_limit()
     target.listen(StringIO("\n".join(map(json.dumps, messages))))
+    assert csv.field_size_limit() == limit
 
-    assert read_csv(tmp_path / "accounts.csv") == [
-        {"id": "1", "old": "old", "new": ""},
+    csv.field_size_limit(max(limit, len(old_value)))
+    try:
+        rows = read_csv(tmp_path / "accounts.csv")
+    finally:
+        csv.field_size_limit(limit)
+
+    assert rows == [
+        {"id": "1", "old": old_value, "new": ""},
         {"id": "2", "old": "", "new": "new"},
     ]
 
