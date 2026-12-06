@@ -1,5 +1,8 @@
 """CSV target class."""
 
+from functools import cached_property
+from pathlib import Path
+
 from singer_sdk import typing as th
 from singer_sdk.target_base import Target
 
@@ -11,6 +14,11 @@ class TargetCSV(Target):
 
     name = "target-csv"
     package_name = "meltanolabs-target-csv"
+
+    @cached_property
+    def output_columns(self) -> dict[tuple[str, Path], list[str]]:
+        """Track headers shared by replacement sinks during this target run."""
+        return {}
 
     config_jsonschema = th.PropertiesList(
         th.Property(

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from importlib.resources import files
+from io import StringIO
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from singer_sdk.testing import get_target_test_class
 from singer_sdk.testing.suites import SingerTestSuite
 from singer_sdk.testing.templates import TargetFileTestTemplate
 
+from meltanolabs_target_csv.serialization import read_csv
 from meltanolabs_target_csv.target import TargetCSV
 
 from . import data_files
@@ -46,3 +50,46 @@ TestTargetCSV = get_target_test_class(
         )
     ],
 )
+
+
+@pytest.mark.parametrize("batch_size", [1, 100])
+def test_schema_change_preserves_rows_and_aligns_columns(tmp_path, batch_size) -> None:
+    """Write one CSV when a stream changes its columns mid-sync."""
+    target = TargetCSV(
+        config={"output_path": str(tmp_path), "batch_size_rows": batch_size}
+    )
+    messages = [
+        {
+            "type": "SCHEMA",
+            "stream": "accounts",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "old": {"type": "string"},
+                },
+            },
+            "key_properties": ["id"],
+        },
+        {"type": "RECORD", "stream": "accounts", "record": {"id": 1, "old": "old"}},
+        {
+            "type": "SCHEMA",
+            "stream": "accounts",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "new": {"type": "string"},
+                    "id": {"type": "integer"},
+                },
+            },
+            "key_properties": ["id"],
+        },
+        {"type": "RECORD", "stream": "accounts", "record": {"id": 2, "new": "new"}},
+    ]
+
+    target.listen(StringIO("\n".join(map(json.dumps, messages))))
+
+    assert read_csv(tmp_path / "accounts.csv") == [
+        {"id": "1", "old": "old", "new": ""},
+        {"id": "2", "old": "", "new": "new"},
+    ]

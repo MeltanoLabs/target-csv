@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import csv
 import tempfile
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from pathlib import Path
+from typing import Any
 
 
 def write_csv(
@@ -43,6 +41,26 @@ def write_header(
     with filepath.open("w", encoding=encoding, newline="") as fp:
         writer = csv.DictWriter(fp, fieldnames=keys, **kwargs)
         writer.writeheader()
+
+
+def extend_header(
+    filepath: Path,
+    keys: list[str],
+    encoding: str = "utf-8",
+    **kwargs: Any,
+) -> None:
+    """Add columns to existing CSV rows and replace the file after writing."""
+    with tempfile.TemporaryDirectory(dir=filepath.parent) as directory:
+        temporary = Path(directory) / filepath.name
+        with (
+            filepath.open(encoding=encoding, newline="") as source,
+            temporary.open("w", encoding=encoding, newline="") as destination,
+        ):
+            reader = csv.DictReader(source, **kwargs)
+            writer = csv.DictWriter(destination, fieldnames=keys, **kwargs)
+            writer.writeheader()
+            writer.writerows(reader)
+        temporary.replace(filepath)
 
 
 def write_batch(

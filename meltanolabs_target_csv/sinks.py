@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from singer_sdk.sinks import BatchSink
 
-from meltanolabs_target_csv.serialization import write_batch, write_header
+from meltanolabs_target_csv.serialization import (
+    extend_header,
+    write_batch,
+    write_header,
+)
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -20,7 +24,7 @@ else:
     from typing_extensions import override
 
 if TYPE_CHECKING:
-    from singer_sdk import Target
+    from meltanolabs_target_csv.target import TargetCSV
 
 
 class CSVSink(BatchSink):
@@ -30,11 +34,12 @@ class CSVSink(BatchSink):
 
     def __init__(  # noqa: D107
         self,
-        target: Target,
+        target: TargetCSV,
         stream_name: str,
         schema: dict,
         key_properties: list[str] | None,
     ) -> None:
+        self._output_columns = target.output_columns
         self._timestamp_time: datetime.datetime | None = None
         super().__init__(target, stream_name, schema, key_properties)
 
@@ -112,13 +117,28 @@ class CSVSink(BatchSink):
         super().setup()
         output_file = self.output_file
         self.logger.info("Writing to destination file '%s'...", output_file.resolve())
-        write_header(
-            output_file,
-            self.keys,
-            dialect="excel",
-            escapechar=self.escape_character,
-            encoding=self.encoding,
-        )
+        registry_key = (self.stream_name, output_file)
+        previous_columns = self._output_columns.get(registry_key)
+        if previous_columns is None:
+            columns = self.keys
+            write_header(
+                output_file,
+                columns,
+                dialect="excel",
+                escapechar=self.escape_character,
+                encoding=self.encoding,
+            )
+        else:
+            columns = list(dict.fromkeys([*previous_columns, *self.keys]))
+            if columns != previous_columns:
+                extend_header(
+                    output_file,
+                    columns,
+                    dialect="excel",
+                    escapechar=self.escape_character,
+                    encoding=self.encoding,
+                )
+        self._output_columns[registry_key] = columns
 
     @override
     def process_batch(self, context: dict) -> None:
@@ -139,7 +159,7 @@ class CSVSink(BatchSink):
         write_batch(
             output_file,
             records,
-            self.keys,
+            self._output_columns[(self.stream_name, output_file)],
             dialect="excel",
             escapechar=self.escape_character,
             encoding=self.encoding,
