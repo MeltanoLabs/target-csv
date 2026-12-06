@@ -67,7 +67,7 @@ def write_batch(
 
         tmp_fp.seek(0)
 
-        with filepath.open("a", encoding=encoding) as f:
+        with filepath.open("a", encoding=encoding, newline="") as f:
             f.write(tmp_fp.read())
 
 
