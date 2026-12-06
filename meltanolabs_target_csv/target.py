@@ -108,10 +108,9 @@ class TargetCSV(Target):
             "overwrite_behavior",
             th.StringType,
             description=(
-                "Determines the overwrite behavior if destination file already exists. "
-                "Must be one of the following string values: \n\n"
-                "- `append_records` (default) - append records at the insertion point\n"
-                "- `replace_file` - replace entire file using `default_CSV_template`\n"
+                "Controls how a sync handles an existing output file. "
+                "'append_records' preserves existing rows and appends new rows. "
+                "'replace_file' starts with a new file."
             ),
             default="replace_file",
         ),

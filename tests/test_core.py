@@ -137,3 +137,42 @@ def test_streams_sharing_output_path_do_not_overwrite(tmp_path) -> None:
         target.listen(StringIO("\n".join(map(json.dumps, messages))))
 
     assert read_csv(tmp_path / "shared.csv") == [{"id": "1"}]
+
+
+@pytest.mark.parametrize("overwrite_behavior", ["append_records", "replace_file"])
+def test_existing_csv_honors_overwrite_behavior(tmp_path, overwrite_behavior) -> None:
+    """Keep earlier rows only when append mode is selected."""
+    output_file = tmp_path / "accounts.csv"
+    output_file.write_text('name,id\n"first",1', encoding="utf-8")
+    target = TargetCSV(
+        config={"output_path": str(tmp_path), "overwrite_behavior": overwrite_behavior}
+    )
+    messages = [
+        {
+            "type": "SCHEMA",
+            "stream": "accounts",
+            "schema": {
+                "type": "object",
+                "properties": {"id": {"type": "integer"}, "status": {"type": "string"}},
+            },
+            "key_properties": ["id"],
+        },
+        {
+            "type": "RECORD",
+            "stream": "accounts",
+            "record": {"id": 2, "status": "active"},
+        },
+    ]
+
+    target.listen(StringIO("\n".join(map(json.dumps, messages))))
+
+    if overwrite_behavior == "append_records":
+        assert (
+            output_file.read_text(encoding="utf-8").splitlines()[0] == "name,id,status"
+        )
+        assert read_csv(output_file) == [
+            {"name": "first", "id": "1", "status": ""},
+            {"name": "", "id": "2", "status": "active"},
+        ]
+    else:
+        assert read_csv(output_file) == [{"id": "2", "status": "active"}]

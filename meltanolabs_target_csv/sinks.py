@@ -118,16 +118,7 @@ class CSVSink(BatchSink):
         output_file = self._destination = self.output_file.resolve()
         registered_file = self._output_files.get(output_file)
         self.logger.info("Writing to destination file '%s'...", output_file)
-        if registered_file is None:
-            columns = self.keys
-            write_header(
-                output_file,
-                columns,
-                dialect="excel",
-                escapechar=self.escape_character,
-                encoding=self.encoding,
-            )
-        else:
+        if registered_file is not None:
             previous_stream, previous_columns = registered_file
             if previous_stream != self.stream_name:
                 msg = (
@@ -136,15 +127,36 @@ class CSVSink(BatchSink):
                     "gives each stream a distinct path."
                 )
                 raise ValueError(msg)
-            columns = list(dict.fromkeys([*previous_columns, *self.keys]))
-            if columns != previous_columns:
-                extend_header(
+            columns = previous_columns
+            if any(key not in previous_columns for key in self.keys):
+                columns = extend_header(
                     output_file,
-                    columns,
+                    self.keys,
                     dialect="excel",
                     escapechar=self.escape_character,
                     encoding=self.encoding,
                 )
+        elif (
+            self.config.get("overwrite_behavior") == "append_records"
+            and output_file.is_file()
+            and output_file.stat().st_size
+        ):
+            columns = extend_header(
+                output_file,
+                self.keys,
+                dialect="excel",
+                escapechar=self.escape_character,
+                encoding=self.encoding,
+            )
+        else:
+            columns = self.keys
+            write_header(
+                output_file,
+                columns,
+                dialect="excel",
+                escapechar=self.escape_character,
+                encoding=self.encoding,
+            )
         self._output_files[output_file] = (self.stream_name, columns)
 
     @override

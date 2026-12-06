@@ -48,8 +48,8 @@ def extend_header(
     keys: list[str],
     encoding: str = "utf-8",
     **kwargs: Any,
-) -> None:
-    """Add columns to existing CSV rows and replace the file after writing."""
+) -> list[str]:
+    """Preserve existing columns, add any new columns, and return the header."""
     with tempfile.TemporaryDirectory(dir=filepath.parent) as directory:
         temporary = Path(directory) / filepath.name
         with (
@@ -57,8 +57,6 @@ def extend_header(
             temporary.open("w", encoding=encoding, newline="") as destination,
         ):
             reader = csv.DictReader(source, **kwargs)
-            writer = csv.DictWriter(destination, fieldnames=keys, **kwargs)
-            writer.writeheader()
             # The writer accepts fields larger than the CSV reader's default.
             # Bound the limit by the generated file size and a portable C long.
             original_limit = csv.field_size_limit()
@@ -66,11 +64,19 @@ def extend_header(
             if file_limit > original_limit:
                 csv.field_size_limit(file_limit)
             try:
+                existing = reader.fieldnames
+                if not existing or len(existing) != len(set(existing)):
+                    msg = f"CSV file {filepath} must have a header with unique columns."
+                    raise ValueError(msg)
+                columns = list(dict.fromkeys([*existing, *keys]))
+                writer = csv.DictWriter(destination, fieldnames=columns, **kwargs)
+                writer.writeheader()
                 writer.writerows(reader)
             finally:
                 if file_limit > original_limit:
                     csv.field_size_limit(original_limit)
         temporary.replace(filepath)
+    return columns
 
 
 def write_batch(
