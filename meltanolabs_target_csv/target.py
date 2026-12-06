@@ -93,7 +93,8 @@ class TargetCSV(Target):
             th.StringType,
             description=(
                 "A property in the record which will be used as a sort key.\n\n"
-                "If this property is omitted, records will not be sorted."
+                "Missing or null sort values go last in each batch. "
+                "If this setting is omitted, records will not be sorted."
             ),
         ),
         th.Property(
