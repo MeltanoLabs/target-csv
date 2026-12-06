@@ -1,5 +1,8 @@
 """CSV target class."""
 
+from functools import cached_property
+from pathlib import Path
+
 from singer_sdk import typing as th
 from singer_sdk.target_base import Target
 
@@ -11,6 +14,11 @@ class TargetCSV(Target):
 
     name = "target-csv"
     package_name = "meltanolabs-target-csv"
+
+    @cached_property
+    def output_files(self) -> dict[Path, tuple[str, list[str]]]:
+        """Track each output file's stream and columns during this target run."""
+        return {}
 
     config_jsonschema = th.PropertiesList(
         th.Property(
@@ -100,10 +108,9 @@ class TargetCSV(Target):
             "overwrite_behavior",
             th.StringType,
             description=(
-                "Determines the overwrite behavior if destination file already exists. "
-                "Must be one of the following string values: \n\n"
-                "- `append_records` (default) - append records at the insertion point\n"
-                "- `replace_file` - replace entire file using `default_CSV_template`\n"
+                "Controls how a sync handles an existing output file. "
+                "'append_records' preserves existing rows and appends new rows. "
+                "'replace_file' starts with a new file."
             ),
             default="replace_file",
         ),
