@@ -130,9 +130,14 @@ class CSVSink(BatchSink):
             context["records"] = []
 
         records: list[dict[str, Any]] = context["records"]
-        if "record_sort_property_name" in self.config:
-            sort_property_name = self.config["record_sort_property_name"]
-            records = sorted(records, key=lambda x: x[sort_property_name])
+        sort_property_name = self.config.get("record_sort_property_name")
+        if sort_property_name is not None:
+
+            def sort_key(record: dict[str, Any]) -> tuple[bool, Any]:
+                value = record.get(sort_property_name)
+                return value is None, value
+
+            records = sorted(records, key=sort_key)
 
         self.logger.info(f"Appending {len(records)} records to file...")
 
