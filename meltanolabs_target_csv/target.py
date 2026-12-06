@@ -16,8 +16,8 @@ class TargetCSV(Target):
     package_name = "meltanolabs-target-csv"
 
     @cached_property
-    def output_columns(self) -> dict[tuple[str, Path], list[str]]:
-        """Track headers shared by replacement sinks during this target run."""
+    def output_files(self) -> dict[Path, tuple[str, list[str]]]:
+        """Track each output file's stream and columns during this target run."""
         return {}
 
     config_jsonschema = th.PropertiesList(

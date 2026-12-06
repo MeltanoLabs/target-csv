@@ -93,3 +93,35 @@ def test_schema_change_preserves_rows_and_aligns_columns(tmp_path, batch_size) -
         {"id": "1", "old": "old", "new": ""},
         {"id": "2", "old": "", "new": "new"},
     ]
+
+
+def test_streams_sharing_output_path_do_not_overwrite(tmp_path) -> None:
+    """Reject a second stream that would overwrite an already written file."""
+    target = TargetCSV(
+        config={
+            "output_path": str(tmp_path),
+            "file_naming_scheme": "shared.csv",
+            "batch_size_rows": 1,
+        }
+    )
+    schema = {"type": "object", "properties": {"id": {"type": "integer"}}}
+    messages = [
+        {
+            "type": "SCHEMA",
+            "stream": "accounts",
+            "schema": schema,
+            "key_properties": [],
+        },
+        {"type": "RECORD", "stream": "accounts", "record": {"id": 1}},
+        {
+            "type": "SCHEMA",
+            "stream": "contacts",
+            "schema": schema,
+            "key_properties": [],
+        },
+    ]
+
+    with pytest.raises(ValueError, match="accounts.*contacts"):
+        target.listen(StringIO("\n".join(map(json.dumps, messages))))
+
+    assert read_csv(tmp_path / "shared.csv") == [{"id": "1"}]

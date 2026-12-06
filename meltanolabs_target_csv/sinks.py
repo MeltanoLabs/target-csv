@@ -39,7 +39,7 @@ class CSVSink(BatchSink):
         schema: dict,
         key_properties: list[str] | None,
     ) -> None:
-        self._output_columns = target.output_columns
+        self._output_files = target.output_files
         self._timestamp_time: datetime.datetime | None = None
         super().__init__(target, stream_name, schema, key_properties)
 
@@ -115,11 +115,10 @@ class CSVSink(BatchSink):
     def setup(self) -> None:
         """Create the output file and write the header."""
         super().setup()
-        output_file = self.output_file
-        self.logger.info("Writing to destination file '%s'...", output_file.resolve())
-        registry_key = (self.stream_name, output_file)
-        previous_columns = self._output_columns.get(registry_key)
-        if previous_columns is None:
+        output_file = self._destination = self.output_file.resolve()
+        registered_file = self._output_files.get(output_file)
+        self.logger.info("Writing to destination file '%s'...", output_file)
+        if registered_file is None:
             columns = self.keys
             write_header(
                 output_file,
@@ -129,6 +128,14 @@ class CSVSink(BatchSink):
                 encoding=self.encoding,
             )
         else:
+            previous_stream, previous_columns = registered_file
+            if previous_stream != self.stream_name:
+                msg = (
+                    f"Streams {previous_stream!r} and {self.stream_name!r} both "
+                    f"resolve to {output_file}. Use a file naming scheme that "
+                    "gives each stream a distinct path."
+                )
+                raise ValueError(msg)
             columns = list(dict.fromkeys([*previous_columns, *self.keys]))
             if columns != previous_columns:
                 extend_header(
@@ -138,12 +145,12 @@ class CSVSink(BatchSink):
                     escapechar=self.escape_character,
                     encoding=self.encoding,
                 )
-        self._output_columns[registry_key] = columns
+        self._output_files[output_file] = (self.stream_name, columns)
 
     @override
     def process_batch(self, context: dict) -> None:
         """Write out any prepped records and return once fully written."""
-        output_file: Path = self.output_file
+        output_file = self._destination
 
         if not isinstance(context["records"], list):
             self.logger.warning("No values in %s records collection.", self.stream_name)
@@ -159,7 +166,7 @@ class CSVSink(BatchSink):
         write_batch(
             output_file,
             records,
-            self._output_columns[(self.stream_name, output_file)],
+            self._output_files[output_file][1],
             dialect="excel",
             escapechar=self.escape_character,
             encoding=self.encoding,
