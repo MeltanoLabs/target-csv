@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from meltanolabs_target_csv.serialization import read_csv, write_batch, write_header
+from meltanolabs_target_csv.serialization import (
+    extend_header,
+    read_csv,
+    write_batch,
+    write_header,
+)
 
 SAMPLE_DATASETS: list[tuple[dict, list[dict[str, Any]]]] = [
     (
@@ -95,3 +102,15 @@ def test_csv_roundtrip(output_filepath) -> None:
             for key in orig_record:
                 # Note: Results are stringified during serialization
                 assert str(orig_record[key]) == new_record[key]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_extend_header_preserves_file_mode(tmp_path: Path) -> None:
+    path = tmp_path / "contacts.csv"
+    path.write_text("id\n1\n", encoding="utf-8")
+    path.chmod(0o600)
+
+    extend_header(path, ["id", "email"])
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert read_csv(path) == [{"id": "1", "email": ""}]

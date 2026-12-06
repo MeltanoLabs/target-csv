@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -75,6 +76,7 @@ def extend_header(
             finally:
                 if file_limit > original_limit:
                     csv.field_size_limit(original_limit)
+        shutil.copymode(filepath, temporary)
         temporary.replace(filepath)
     return columns
 
