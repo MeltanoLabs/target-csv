@@ -95,3 +95,23 @@ def test_csv_roundtrip(output_filepath) -> None:
             for key in orig_record:
                 # Note: Results are stringified during serialization
                 assert str(orig_record[key]) == new_record[key]
+
+
+def test_csv_append_preserves_newlines_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise Windows newline translation regardless of the test host."""
+    path = tmp_path / "output.csv"
+    open_path = Path.open
+
+    def open_with_windows_newlines(self: Path, mode: str = "r", **kwargs: Any) -> Any:
+        if mode == "a" and kwargs.get("newline") is None:
+            kwargs["newline"] = "\r\n"
+        return open_path(self, mode, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_with_windows_newlines)
+    write_header(path, ["notes"])
+    write_batch(path, [{"notes": "first\nsecond\r\nthird"}], ["notes"])
+
+    assert path.read_bytes() == b'notes\r\n"first\nsecond\r\nthird"\r\n'
+    assert read_csv(path) == [{"notes": "first\nsecond\r\nthird"}]
