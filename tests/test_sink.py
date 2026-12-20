@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from meltanolabs_target_csv.serialization import read_csv
 from meltanolabs_target_csv.sinks import CSVSink
 from meltanolabs_target_csv.target import TargetCSV
 
@@ -47,3 +48,44 @@ def test_sink_output_file_with_path_deprecated(tmp_path):
         "please use `output_path`.",
     ):
         assert sink.output_file == output_file
+
+
+@pytest.mark.parametrize("empty_rank", [{}, {"rank": None}])
+def test_sink_sorts_absent_values_last(tmp_path, empty_rank):
+    """Sort populated values while keeping records with no value."""
+    target = TargetCSV(
+        config={
+            "output_path": str(tmp_path),
+            "record_sort_property_name": "rank",
+        }
+    )
+    sink = CSVSink(
+        target=target,
+        stream_name="contacts",
+        schema={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "rank": {"type": ["integer", "null"]},
+            },
+        },
+        key_properties=[],
+    )
+    sink.setup()
+    sink.process_batch(
+        {
+            "records": [
+                {"name": "first blank", **empty_rank},
+                {"name": "two", "rank": 2},
+                {"name": "zero", "rank": 0},
+                {"name": "second blank", **empty_rank},
+            ],
+        }
+    )
+
+    assert read_csv(sink.output_file) == [
+        {"name": "zero", "rank": "0"},
+        {"name": "two", "rank": "2"},
+        {"name": "first blank", "rank": ""},
+        {"name": "second blank", "rank": ""},
+    ]

@@ -26,6 +26,8 @@ Built with the [Meltano SDK](https://sdk.meltano.com) for Singer Taps and Target
 
 A full list of supported settings and capabilities is available by running: `target-csv --about`
 
+When `record_sort_property_name` is set, records with a missing or null sort value are written last in each batch.
+
 ## Installation
 
 ```bash
