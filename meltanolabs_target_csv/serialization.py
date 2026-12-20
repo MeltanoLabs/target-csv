@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import tempfile
 from typing import TYPE_CHECKING, Any
 
@@ -68,7 +69,7 @@ def write_batch(
         tmp_fp.seek(0)
 
         with filepath.open("a", encoding=encoding) as f:
-            f.write(tmp_fp.read())
+            shutil.copyfileobj(tmp_fp, f)
 
 
 def read_csv(filepath: Path) -> list[dict]:
