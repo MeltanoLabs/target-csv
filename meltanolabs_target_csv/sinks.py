@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from singer_sdk.sinks import BatchSink
 
-from meltanolabs_target_csv.serialization import write_batch, write_header
+from meltanolabs_target_csv.serialization import (
+    extend_header,
+    write_batch,
+    write_header,
+)
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -20,7 +24,7 @@ else:
     from typing_extensions import override
 
 if TYPE_CHECKING:
-    from singer_sdk import Target
+    from meltanolabs_target_csv.target import TargetCSV
 
 
 class CSVSink(BatchSink):
@@ -30,19 +34,21 @@ class CSVSink(BatchSink):
 
     def __init__(  # noqa: D107
         self,
-        target: Target,
+        target: TargetCSV,
         stream_name: str,
         schema: dict,
         key_properties: list[str] | None,
     ) -> None:
+        self._output_files = target.output_files
         self._timestamp_time: datetime.datetime | None = None
         super().__init__(target, stream_name, schema, key_properties)
 
     @property
     def timestamp_time(self) -> datetime.datetime:  # noqa: D102
         if not self._timestamp_time:
-            self._timestamp_time = datetime.datetime.now(
-                tz=zoneinfo.ZoneInfo(self.config["timestamp_timezone"])
+            self._timestamp_time = datetime.datetime.fromtimestamp(
+                self.sync_started_at / 1000,
+                tz=zoneinfo.ZoneInfo(self.config["timestamp_timezone"]),
             )
 
         return self._timestamp_time
@@ -110,20 +116,54 @@ class CSVSink(BatchSink):
     def setup(self) -> None:
         """Create the output file and write the header."""
         super().setup()
-        output_file = self.output_file
-        self.logger.info("Writing to destination file '%s'...", output_file.resolve())
-        write_header(
-            output_file,
-            self.keys,
-            dialect="excel",
-            escapechar=self.escape_character,
-            encoding=self.encoding,
-        )
+        output_file = self._destination = self.output_file.resolve()
+        registered_file = self._output_files.get(output_file)
+        self.logger.info("Writing to destination file '%s'...", output_file)
+        if registered_file is not None:
+            previous_stream, previous_columns = registered_file
+            if previous_stream != self.stream_name:
+                msg = (
+                    f"Streams {previous_stream!r} and {self.stream_name!r} both "
+                    f"resolve to {output_file}. Use a file naming scheme that "
+                    "gives each stream a distinct path."
+                )
+                raise ValueError(msg)
+            columns = previous_columns
+            if any(key not in previous_columns for key in self.keys):
+                columns = extend_header(
+                    output_file,
+                    self.keys,
+                    dialect="excel",
+                    escapechar=self.escape_character,
+                    encoding=self.encoding,
+                )
+        elif (
+            self.config.get("overwrite_behavior") == "append_records"
+            and output_file.is_file()
+            and output_file.stat().st_size
+        ):
+            columns = extend_header(
+                output_file,
+                self.keys,
+                dialect="excel",
+                escapechar=self.escape_character,
+                encoding=self.encoding,
+            )
+        else:
+            columns = self.keys
+            write_header(
+                output_file,
+                columns,
+                dialect="excel",
+                escapechar=self.escape_character,
+                encoding=self.encoding,
+            )
+        self._output_files[output_file] = (self.stream_name, columns)
 
     @override
     def process_batch(self, context: dict) -> None:
         """Write out any prepped records and return once fully written."""
-        output_file: Path = self.output_file
+        output_file = self._destination
 
         if not isinstance(context["records"], list):
             self.logger.warning("No values in %s records collection.", self.stream_name)
@@ -139,7 +179,7 @@ class CSVSink(BatchSink):
         write_batch(
             output_file,
             records,
-            self.keys,
+            self._output_files[output_file][1],
             dialect="excel",
             escapechar=self.escape_character,
             encoding=self.encoding,
