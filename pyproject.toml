@@ -29,7 +29,7 @@ classifiers = [
 ]
 dynamic = [ "version" ]
 dependencies = [
-  "singer-sdk~=0.54.5",
+  "singer-sdk>=0.54.5,<0.56.0",
   "typing-extensions>=4.16.0 ; python_full_version < '3.12'",
 ]
 [[project.authors]]
